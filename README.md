@@ -1,6 +1,6 @@
 # 🚗 CarsXE API (Go Package)
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/carsxe/carsxe-go-package.svg)](https://pkg.go.dev/github.com/carsxe/carsxe-go-package)
+[![Go Reference](https://pkg.go.dev/badge/github.com/carsxe/carsxe-go-package/v2.svg)](https://pkg.go.dev/github.com/carsxe/carsxe-go-package/v2)
 
 **[CarsXE](https://carsxe.com)** is a powerful and developer-friendly API that gives you instant access to a wide range of vehicle data. From [VIN decoding](https://carsxe.com/vehicle-specifications) and [market value](https://carsxe.com/vehicle-market-value) estimation to [vehicle history](https://carsxe.com/vehicle-history), [images](https://carsxe.com/vehicle-images), OBD code explanations, and [plate recognition](https://carsxe.com/vehicle-plate-decoder), CarsXE provides everything you need to build automotive applications at scale.
 
@@ -21,13 +21,13 @@ To get started with the CarsXE API, follow these steps:
    Run this command in your terminal:
 
    ```bash
-   go get -u github.com/carsxe/carsxe-go-package
+   go get -u github.com/carsxe/carsxe-go-package/v2
    ```
 
 3. **Import the CarsXE API into your code:**
 
    ```go
-   import "github.com/carsxe/carsxe-go-package"
+   import "github.com/carsxe/carsxe-go-package/v2"
    ```
 
 4. **Initialize the API with your API key:**
@@ -46,7 +46,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/carsxe/carsxe-go-package"
+	"github.com/carsxe/carsxe-go-package/v2"
 )
 
 func main() {
