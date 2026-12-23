@@ -238,26 +238,6 @@ func (c *Client) YmmOptions(params map[string]string) map[string]any {
 	return c.Get("v1/ymm-options", params)
 }
 
-// OwnershipVin => GET /v1/ownership/vin (vin; include?)
-func (c *Client) OwnershipVin(params map[string]string) map[string]any {
-	return c.Get("v1/ownership/vin", params)
-}
-
-// OwnershipPerson => GET /v1/ownership/person (first_name, last_name, address, zip; include?)
-func (c *Client) OwnershipPerson(params map[string]string) map[string]any {
-	return c.Get("v1/ownership/person", params)
-}
-
-// OwnershipAddress => GET /v1/ownership/address (address, zip; include?, variant?)
-func (c *Client) OwnershipAddress(params map[string]string) map[string]any {
-	return c.Get("v1/ownership/address", params)
-}
-
-// OwnershipZip => GET /v1/ownership/zip (zip; gender?, min_age?, max_age?, income?, page?, limit?, include?, variant?)
-func (c *Client) OwnershipZip(params map[string]string) map[string]any {
-	return c.Get("v1/ownership/zip", params)
-}
-
 // doRequestCSV is like doRequest but keeps non-JSON bodies as {"csv": "..."}.
 func (c *Client) doRequestCSV(req *http.Request) map[string]any {
 	resp, err := c.httpClient.Do(req)
