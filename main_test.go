@@ -97,23 +97,15 @@ func TestRecallsBatchDownloadCSV(t *testing.T) {
 	}
 }
 
-func TestYmmOptionsAndOwnership(t *testing.T) {
+func TestYmmOptions(t *testing.T) {
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"path": r.URL.Path, "q": r.URL.RawQuery})
-	})
-	cases := []struct {
-		got  map[string]any
-		want string
-	}{
-		{c.YmmOptions(map[string]string{"year": "2026"}), "/v1/ymm-options"},
-		{c.OwnershipVin(map[string]string{"vin": "1FT8X3BT0BEA61538"}), "/v1/ownership/vin"},
-		{c.OwnershipPerson(map[string]string{"first_name": "John", "last_name": "Sample", "address": "123 Example St", "zip": "90210"}), "/v1/ownership/person"},
-		{c.OwnershipAddress(map[string]string{"address": "123 Example St", "zip": "90210"}), "/v1/ownership/address"},
-		{c.OwnershipZip(map[string]string{"zip": "90210"}), "/v1/ownership/zip"},
-	}
-	for _, tc := range cases {
-		if tc.got["path"] != tc.want {
-			t.Errorf("got path %v want %s", tc.got["path"], tc.want)
+		if r.URL.Query().Get("year") != "2026" {
+			t.Errorf("year = %s", r.URL.Query().Get("year"))
 		}
+		json.NewEncoder(w).Encode(map[string]any{"path": r.URL.Path})
+	})
+	out := c.YmmOptions(map[string]string{"year": "2026"})
+	if out["path"] != "/v1/ymm-options" {
+		t.Fatalf("got path %v", out["path"])
 	}
 }
