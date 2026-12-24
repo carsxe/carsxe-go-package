@@ -2,9 +2,11 @@ package carsxe
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -107,5 +109,38 @@ func TestYmmOptions(t *testing.T) {
 	out := c.YmmOptions(map[string]string{"year": "2026"})
 	if out["path"] != "/v1/ymm-options" {
 		t.Fatalf("got path %v", out["path"])
+	}
+}
+
+func TestRequestErrorsDoNotLeakAPIKey(t *testing.T) {
+	const key = "secret/key+1"
+	unreachable := httptest.NewServer(http.NotFoundHandler())
+	unreachable.Close()
+	// A bad redirect that repeats the request URL inside the wrapped error.
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://bad host/?"+r.URL.RawQuery)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer redirect.Close()
+
+	calls := map[string]func(*Client){
+		"doRequest":    func(c *Client) { c.Specs(map[string]string{"vin": "1HGBH41JXMN109186"}) },
+		"doRequestCSV": func(c *Client) { c.RecallsBatchDownload(map[string]string{"batchId": "brb_1"}) },
+	}
+	for server, baseURL := range map[string]string{"unreachable": unreachable.URL, "redirect": redirect.URL} {
+		for name, call := range calls {
+			t.Run(server+"/"+name, func(t *testing.T) {
+				defer func() {
+					msg := fmt.Sprint(recover())
+					if !strings.HasPrefix(msg, "HTTP request failed: ") || !strings.Contains(msg, "key=REDACTED") {
+						t.Errorf("unexpected panic: %s", msg)
+					}
+					if strings.Contains(msg, "secret") {
+						t.Errorf("API key leaked: %s", msg)
+					}
+				}()
+				call(New(key, WithBaseURL(baseURL)))
+			})
+		}
 	}
 }

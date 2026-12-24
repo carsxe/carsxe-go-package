@@ -3,6 +3,7 @@ package carsxe
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -71,11 +72,37 @@ func (c *Client) buildURL(endpoint string, params map[string]string) string {
 	return u.String()
 }
 
+// redactError returns the error text without the API key. http.Client errors
+// (*url.Error) include the full request URL, which has the key in its query.
+func (c *Client) redactError(err error) string {
+	msg := err.Error()
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		safe := *urlErr
+		if u, parseErr := url.Parse(urlErr.URL); parseErr == nil {
+			if q := u.Query(); q.Has("key") {
+				q.Set("key", "REDACTED")
+				u.RawQuery = q.Encode()
+			}
+			safe.URL = u.String()
+		} else {
+			safe.URL, _, _ = strings.Cut(urlErr.URL, "?")
+		}
+		msg = safe.Error()
+	}
+	// The wrapped error can repeat the key, for example in a bad redirect.
+	if c.apiKey != "" {
+		msg = strings.ReplaceAll(msg, url.QueryEscape(c.apiKey), "REDACTED")
+		msg = strings.ReplaceAll(msg, c.apiKey, "REDACTED")
+	}
+	return msg
+}
+
 // doRequest executes the HTTP request and decodes JSON into a generic map.
 func (c *Client) doRequest(req *http.Request) map[string]any {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		panic(fmt.Sprintf("HTTP request failed: %v", err))
+		panic(fmt.Sprintf("HTTP request failed: %s", c.redactError(err)))
 	}
 	defer resp.Body.Close()
 
@@ -242,7 +269,7 @@ func (c *Client) YmmOptions(params map[string]string) map[string]any {
 func (c *Client) doRequestCSV(req *http.Request) map[string]any {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		panic(fmt.Sprintf("HTTP request failed: %v", err))
+		panic(fmt.Sprintf("HTTP request failed: %s", c.redactError(err)))
 	}
 	defer resp.Body.Close()
 
