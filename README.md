@@ -148,6 +148,28 @@ marketvalueDetailed := client.MarketValue(map[string]string{"vin": "WBAFR7C57CC8
 
 ---
 
+### `MarketValueV1` – Legacy market value (v1)
+
+This is the legacy v1 endpoint (`GET /marketvalue`). It still works for existing integrations. For new code, use `MarketValue` (v2), which also supports `state`, `mileage` and `condition`.
+
+> **Version note:** This method needs the next release after v1.5.1. Code that calls it does not compile with v1.5.1 and earlier.
+
+**Required:**
+
+- `vin`
+
+**Optional:**
+
+- `format` — keep the default, `json`. This SDK parses JSON, so `xml` fails
+
+**Example:**
+
+```go
+marketvalueV1 := client.MarketValueV1(map[string]string{"vin": "WBAFR7C57CC811956"})
+```
+
+---
+
 ### `History` – Retrieve [vehicle history](https://carsxe.com/vehicle-history)
 
 **Required:**

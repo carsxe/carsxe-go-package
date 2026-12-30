@@ -183,6 +183,12 @@ func (c *Client) MarketValue(params map[string]string) map[string]any {
 	return c.Get("v2/marketvalue", params)
 }
 
+// MarketValueV1 => GET /marketvalue (vin, format?)
+// Legacy v1 endpoint. Use MarketValue (v2) for new code.
+func (c *Client) MarketValueV1(params map[string]string) map[string]any {
+	return c.Get("marketvalue", params)
+}
+
 // History => GET /history (vin)
 func (c *Client) History(params map[string]string) map[string]any {
 	return c.Get("history", params)

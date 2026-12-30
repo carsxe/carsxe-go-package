@@ -26,6 +26,32 @@ func TestEndpointContracts(t *testing.T) {
 		body   string // JSON, or empty for no body
 	}{
 		{
+			"MarketValue",
+			func(c *Client) map[string]any { return c.MarketValue(params{"vin": "VIN", "state": "CA"}) },
+			"GET", "/v2/marketvalue", params{"vin": "VIN", "state": "CA"}, "",
+		},
+		{
+			"MarketValueV1",
+			func(c *Client) map[string]any { return c.MarketValueV1(params{"vin": "VIN"}) },
+			"GET", "/marketvalue", params{"vin": "VIN"}, "",
+		},
+		{
+			"MarketValueV1/format",
+			func(c *Client) map[string]any { return c.MarketValueV1(params{"vin": "VIN", "format": "json"}) },
+			"GET", "/marketvalue", params{"vin": "VIN", "format": "json"}, "",
+		},
+		// The API can answer with JSON when XML was requested. It ignores the case of format.
+		{
+			"MarketValueV1/xml",
+			func(c *Client) map[string]any { return c.MarketValueV1(params{"vin": "VIN", "format": "xml"}) },
+			"GET", "/marketvalue", params{"vin": "VIN", "format": "xml"}, "",
+		},
+		{
+			"MarketValueV1/XML",
+			func(c *Client) map[string]any { return c.MarketValueV1(params{"vin": "VIN", "format": "XML"}) },
+			"GET", "/marketvalue", params{"vin": "VIN", "format": "XML"}, "",
+		},
+		{
 			"RecallsCampaigns",
 			func(c *Client) map[string]any {
 				return c.RecallsCampaigns(params{"make": "volkswagen", "code": "37M2"})
@@ -267,6 +293,7 @@ func TestErrorsDoNotLeakAPIKey(t *testing.T) {
 	}
 	calls := map[string]func(*Client) map[string]any{
 		"GET":    func(c *Client) map[string]any { return c.Watchlist(nil) },
+		"GET v1": func(c *Client) map[string]any { return c.MarketValueV1(params{"vin": "VIN"}) },
 		"POST":   func(c *Client) map[string]any { return c.WatchlistTest(params{"vin": "VIN"}) },
 		"DELETE": func(c *Client) map[string]any { return c.WatchlistUnregister(map[string]any{"vins": []string{"VIN"}}) },
 		"CSV":    func(c *Client) map[string]any { return c.RecallsBatchDownload(params{"batchId": "b1"}) },
