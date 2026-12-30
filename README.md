@@ -427,11 +427,329 @@ models := client.YmmOptions(map[string]string{"make": "Toyota"})
 variants := client.YmmOptions(map[string]string{"year": "2026", "make": "Toyota", "model": "Tacoma"})
 ```
 
+---
+
+> **Version note:** The 14 methods below, from `RecallsCampaigns` to `WatchlistEvents`, need the next release after v1.5.1. Code that calls them does not compile with v1.5.1 and earlier.
+>
+> GET methods take a `map[string]string`, so pass numbers as strings. POST and DELETE methods take a JSON body, so use real numbers and slices there. The client does not check required fields; the API returns an error for a missing one.
+
+### `RecallsCampaigns` – Look up a manufacturer [recall campaign](https://carsxe.com/recalls-campaigns) code
+
+`GET /v1/recalls-campaigns`
+
+**Required:**
+
+- `make`
+- `code`
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+campaign := client.RecallsCampaigns(map[string]string{"make": "volkswagen", "code": "37M2"})
+```
+
+---
+
+### `RecallsCampaignsBulk` – Look up 1 to 100 [recall campaign](https://carsxe.com/recalls-campaigns) codes for one make
+
+`POST /v1/recalls-campaigns/bulk`
+
+**Required:**
+
+- `make`
+- `codes` (array of 1 to 100 codes)
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+campaigns := client.RecallsCampaignsBulk(map[string]any{
+	"make":  "volkswagen",
+	"codes": []string{"37M2", "37M3"},
+})
+```
+
+---
+
+### `VehicleDimensions` – Get measurements, parking category and weight class
+
+`GET /v1/vehicle/dimensions`
+
+**Required (exactly one set):**
+
+- `vin`
+- or `plate` and `state` (US)
+- or `year`, `make`, `model` and `trim`
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+dimensions := client.VehicleDimensions(map[string]string{"vin": "3TMKB5FNXRM012539"})
+```
+
+---
+
+### `VehicleClassify` – Get the same dimensions data from a photo of one US plate
+
+`POST /v1/vehicle/classify`
+
+**Required:**
+
+- `imageURL` (public image URL)
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+classified := client.VehicleClassify("https://example.com/us-plate.jpg")
+```
+
+---
+
+### `VehicleTCO` – Project the [total cost of ownership](https://carsxe.com/vehicle-tco)
+
+`GET /v1/vehicle/tco`
+
+Available on request.
+
+**Required:**
+
+- `vin`
+- `zip` (string, to keep leading zeros)
+- `annual_miles`
+
+**Optional:**
+
+- `years`
+
+**Example:**
+
+```go
+tco := client.VehicleTCO(map[string]string{"vin": "4T1BF1FK6HU280187", "zip": "20878", "annual_miles": "12000"})
+```
+
+---
+
+### `CollateralScore` – Score vehicle collateral risk for lenders
+
+`POST /v1/vehicle/collateral-score`
+
+Available on request.
+
+**Required:**
+
+- `vin`
+- `mileage`
+- `zip` (string, to keep leading zeros)
+
+**Optional:**
+
+- `loan_term_months`
+
+**Example:**
+
+```go
+loan := map[string]any{"vin": "3TMKB5FNXRM012539", "mileage": 42000, "zip": "20878", "loan_term_months": 48}
+score := client.CollateralScore(loan)
+```
+
+---
+
+### `SubmitCollateralScoreBatch` – Score 1 to 500 vehicles in one batch
+
+`POST /v1/vehicle/collateral-score/batch`
+
+Available on request.
+
+**Required:**
+
+- `vehicles` (array of objects with the `CollateralScore` parameters)
+
+**Optional:**
+
+- `webhook_url`
+
+**Example:**
+
+```go
+scoreBatch := client.SubmitCollateralScoreBatch(map[string]any{"vehicles": []any{loan}})
+```
+
+---
+
+### `CollateralScoreBatchStatus` – Get batch progress and results
+
+`GET /v1/vehicle/collateral-score/batch`
+
+Available on request.
+
+**Required:**
+
+- `batch_id`
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+scoreResults := client.CollateralScoreBatchStatus(map[string]string{"batch_id": "YOUR_BATCH_ID"})
+```
+
+---
+
+### `WatchlistRegister` – Monitor 1 to 25 VINs and get webhooks for recall and value changes
+
+`POST /v1/watchlist/register`
+
+VIN Watchlist requires credit billing. Store the `webhook_secret` returned for each VIN. You need it to verify webhooks.
+
+**Required:**
+
+- `vins` (array of 1 to 25 VINs)
+- `events` (array of `recall_new`, `recall_remedy_available`, `value_shift`)
+- `webhook_url`
+
+**Optional:**
+
+- `value_alert` (object with `interval_days`, `threshold_percent`, `comparison_days`; only with `value_shift`)
+- `metadata` (object)
+
+**Example:**
+
+```go
+registered := client.WatchlistRegister(map[string]any{
+	"vins":        []string{"1HGCV1F34LA000001"},
+	"events":      []string{"recall_new", "recall_remedy_available", "value_shift"},
+	"webhook_url": "https://example.com/webhooks/carsxe-watchlist",
+	"value_alert": map[string]any{"interval_days": 7, "threshold_percent": 8, "comparison_days": 30},
+})
+```
+
+---
+
+### `WatchlistUnregister` – Stop monitoring 1 to 25 VINs
+
+`DELETE /v1/watchlist/unregister`
+
+**Required:**
+
+- `vins` (array of 1 to 25 VINs)
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+client.WatchlistUnregister(map[string]any{"vins": []string{"1HGCV1F34LA000001"}})
+```
+
+---
+
+### `Watchlist` – List monitored VINs
+
+`GET /v1/watchlist`
+
+**Required:**
+
+- None
+
+**Optional:**
+
+- `limit`
+- `cursor` (the `next_cursor` of the previous page)
+
+**Example:**
+
+```go
+watched := client.Watchlist(map[string]string{"limit": "25"})
+```
+
+---
+
+### `WatchlistDashboard` – Get a summary of the monitored fleet
+
+`GET /v1/watchlist/dashboard`
+
+**Required:**
+
+- None
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+fleet := client.WatchlistDashboard()
+```
+
+---
+
+### `WatchlistTest` – Send a test webhook event for a registered VIN
+
+`POST /v1/watchlist/test`
+
+**Required:**
+
+- `vin`
+
+**Optional:**
+
+- None
+
+**Example:**
+
+```go
+client.WatchlistTest(map[string]any{"vin": "1HGCV1F34LA000001"})
+```
+
+---
+
+### `WatchlistEvents` – List webhook events and delivery status
+
+`GET /v1/watchlist/events`
+
+**Required:**
+
+- None
+
+**Optional:**
+
+- `limit`
+- `cursor` (the `next_cursor` of the previous page)
+
+**Example:**
+
+```go
+events := client.WatchlistEvents(map[string]string{"limit": "25"})
+```
+
+---
+
 ## Notes & Best Practices
 
 - **Parameter requirements:** Each endpoint requires specific parameters—see the Required/Optional fields above.
 - **Return values:** All responses are Go maps (`map[string]any`) for easy access and manipulation.
-- **Error handling:** The client currently panics on network or JSON decode errors. Consider wrapping calls with `recover` or modifying the client to return errors for production use.
+- **Error handling:** The client currently panics on network or JSON decode errors. Panic messages never include the request URL, the API key or the response body. Consider wrapping calls with `recover` or modifying the client to return errors for production use.
 - **More info:** For advanced usage and full details, visit the [official API documentation](https://carsxe.com/docs).
 
 ---

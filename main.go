@@ -2,12 +2,16 @@ package carsxe
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -58,7 +62,7 @@ func New(apiKey string, opts ...Option) *Client {
 func (c *Client) buildURL(endpoint string, params map[string]string) string {
 	u, err := url.Parse(c.baseURL + "/" + strings.TrimLeft(endpoint, "/"))
 	if err != nil {
-		panic(fmt.Sprintf("Failed to parse URL: %v", err))
+		panic("Failed to parse URL: invalid base URL or endpoint")
 	}
 	q := u.Query()
 	q.Set("key", c.apiKey)
@@ -72,43 +76,42 @@ func (c *Client) buildURL(endpoint string, params map[string]string) string {
 	return u.String()
 }
 
-// redactError returns the error text without the API key. http.Client errors
-// (*url.Error) include the full request URL, which has the key in its query.
-func (c *Client) redactError(err error) string {
-	msg := err.Error()
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
-		safe := *urlErr
-		if u, parseErr := url.Parse(urlErr.URL); parseErr == nil {
-			if q := u.Query(); q.Has("key") {
-				q.Set("key", "REDACTED")
-				u.RawQuery = q.Encode()
-			}
-			safe.URL = u.String()
-		} else {
-			safe.URL, _, _ = strings.Cut(urlErr.URL, "?")
-		}
-		msg = safe.Error()
+// describeError says why a request failed without quoting the original error.
+// Transport and redirect errors can repeat the request URL, which holds the API
+// key, so only causes that never contain a URL are named.
+func describeError(err error) string {
+	var dnsErr *net.DNSError
+	var sysErr *os.SyscallError
+	var certErr *tls.CertificateVerificationError
+	var netErr net.Error
+	switch {
+	case errors.As(err, &dnsErr):
+		return "DNS lookup failed: " + dnsErr.Err
+	case errors.As(err, &sysErr):
+		return sysErr.Error()
+	case errors.As(err, &certErr):
+		return "TLS certificate verification failed"
+	case errors.Is(err, context.Canceled):
+		return context.Canceled.Error()
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "request timed out"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "connection closed unexpectedly"
 	}
-	// The wrapped error can repeat the key, for example in a bad redirect.
-	if c.apiKey != "" {
-		msg = strings.ReplaceAll(msg, url.QueryEscape(c.apiKey), "REDACTED")
-		msg = strings.ReplaceAll(msg, c.apiKey, "REDACTED")
-	}
-	return msg
+	return "network or redirect error (details hidden because they can contain the API key)"
 }
 
 // doRequest executes the HTTP request and decodes JSON into a generic map.
 func (c *Client) doRequest(req *http.Request) map[string]any {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		panic(fmt.Sprintf("HTTP request failed: %s", c.redactError(err)))
+		panic(fmt.Sprintf("HTTP request failed: %s", describeError(err)))
 	}
 	defer resp.Body.Close()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		panic(fmt.Sprintf("Failed to read response body: %v", err))
+		panic(fmt.Sprintf("Failed to read response body: %s", describeError(err)))
 	}
 
 	if len(bodyBytes) == 0 {
@@ -117,7 +120,8 @@ func (c *Client) doRequest(req *http.Request) map[string]any {
 
 	var out map[string]any
 	if err := json.Unmarshal(bodyBytes, &out); err != nil {
-		panic(fmt.Sprintf("Failed to decode JSON: %v (body=%s)", err, string(bodyBytes)))
+		// Leave the body out: it can repeat the request URL and the API key.
+		panic(fmt.Sprintf("Failed to decode JSON: %v", err))
 	}
 	return out
 }
@@ -130,13 +134,22 @@ func (c *Client) Get(endpoint string, params map[string]string) map[string]any {
 	urlStr := c.buildURL(endpoint, params)
 	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
 	if err != nil {
-		panic(fmt.Sprintf("Failed to create request: %v", err))
+		panic("Failed to create request: invalid base URL or endpoint")
 	}
 	return c.doRequest(req)
 }
 
-// postJSON performs a POST with a JSON body (used for image-based endpoints).
+// postJSON performs a POST with a JSON body.
 func (c *Client) postJSON(endpoint string, body any) map[string]any {
+	return c.sendJSON(http.MethodPost, endpoint, body)
+}
+
+// deleteJSON performs a DELETE with a JSON body.
+func (c *Client) deleteJSON(endpoint string, body any) map[string]any {
+	return c.sendJSON(http.MethodDelete, endpoint, body)
+}
+
+func (c *Client) sendJSON(method, endpoint string, body any) map[string]any {
 	urlStr := c.buildURL(endpoint, nil)
 	var buf bytes.Buffer
 	if body != nil {
@@ -144,9 +157,9 @@ func (c *Client) postJSON(endpoint string, body any) map[string]any {
 			panic(fmt.Sprintf("Failed to encode JSON body: %v", err))
 		}
 	}
-	req, err := http.NewRequest(http.MethodPost, urlStr, &buf)
+	req, err := http.NewRequest(method, urlStr, &buf)
 	if err != nil {
-		panic(fmt.Sprintf("Failed to create request: %v", err))
+		panic("Failed to create request: invalid base URL or endpoint")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	return c.doRequest(req)
@@ -255,7 +268,7 @@ func (c *Client) RecallsBatchDownload(params map[string]string) map[string]any {
 	urlStr := c.buildURL("v1/recalls-batch/download", params)
 	req, err := http.NewRequest(http.MethodGet, urlStr, nil)
 	if err != nil {
-		panic(fmt.Sprintf("Failed to create request: %v", err))
+		panic("Failed to create request: invalid base URL or endpoint")
 	}
 	return c.doRequestCSV(req)
 }
@@ -265,17 +278,99 @@ func (c *Client) YmmOptions(params map[string]string) map[string]any {
 	return c.Get("v1/ymm-options", params)
 }
 
+// RecallsCampaigns => GET /v1/recalls-campaigns (make, code)
+func (c *Client) RecallsCampaigns(params map[string]string) map[string]any {
+	return c.Get("v1/recalls-campaigns", params)
+}
+
+// RecallsCampaignsBulk => POST /v1/recalls-campaigns/bulk
+// JSON body: make, codes ([]string, 1 to 100)
+func (c *Client) RecallsCampaignsBulk(body any) map[string]any {
+	return c.postJSON("v1/recalls-campaigns/bulk", body)
+}
+
+// VehicleDimensions => GET /v1/vehicle/dimensions
+// Exactly one of: vin; plate and state (US); or year, make, model and trim
+func (c *Client) VehicleDimensions(params map[string]string) map[string]any {
+	return c.Get("v1/vehicle/dimensions", params)
+}
+
+// VehicleClassify => POST /v1/vehicle/classify with JSON {"upload_url": "<url>"}
+// The image must show one US plate.
+func (c *Client) VehicleClassify(imageURL string) map[string]any {
+	if strings.TrimSpace(imageURL) == "" {
+		panic("image URL required")
+	}
+	return c.postJSON("v1/vehicle/classify", map[string]string{"upload_url": imageURL})
+}
+
+// VehicleTCO => GET /v1/vehicle/tco (vin, zip, annual_miles, years?)
+func (c *Client) VehicleTCO(params map[string]string) map[string]any {
+	return c.Get("v1/vehicle/tco", params)
+}
+
+// CollateralScore => POST /v1/vehicle/collateral-score
+// JSON body: vin, mileage (int), zip (string); loan_term_months (int) optional
+func (c *Client) CollateralScore(body any) map[string]any {
+	return c.postJSON("v1/vehicle/collateral-score", body)
+}
+
+// SubmitCollateralScoreBatch => POST /v1/vehicle/collateral-score/batch
+// JSON body: vehicles (1 to 500 CollateralScore bodies); webhook_url optional
+func (c *Client) SubmitCollateralScoreBatch(body any) map[string]any {
+	return c.postJSON("v1/vehicle/collateral-score/batch", body)
+}
+
+// CollateralScoreBatchStatus => GET /v1/vehicle/collateral-score/batch (batch_id)
+func (c *Client) CollateralScoreBatchStatus(params map[string]string) map[string]any {
+	return c.Get("v1/vehicle/collateral-score/batch", params)
+}
+
+// Watchlist => GET /v1/watchlist (limit?, cursor?)
+func (c *Client) Watchlist(params map[string]string) map[string]any {
+	return c.Get("v1/watchlist", params)
+}
+
+// WatchlistRegister => POST /v1/watchlist/register
+// JSON body: vins ([]string, 1 to 25), events ([]string), webhook_url;
+// metadata and value_alert optional
+func (c *Client) WatchlistRegister(body any) map[string]any {
+	return c.postJSON("v1/watchlist/register", body)
+}
+
+// WatchlistUnregister => DELETE /v1/watchlist/unregister
+// JSON body: vins ([]string, 1 to 25)
+func (c *Client) WatchlistUnregister(body any) map[string]any {
+	return c.deleteJSON("v1/watchlist/unregister", body)
+}
+
+// WatchlistDashboard => GET /v1/watchlist/dashboard
+func (c *Client) WatchlistDashboard() map[string]any {
+	return c.Get("v1/watchlist/dashboard", nil)
+}
+
+// WatchlistTest => POST /v1/watchlist/test
+// JSON body: vin
+func (c *Client) WatchlistTest(body any) map[string]any {
+	return c.postJSON("v1/watchlist/test", body)
+}
+
+// WatchlistEvents => GET /v1/watchlist/events (limit?, cursor?)
+func (c *Client) WatchlistEvents(params map[string]string) map[string]any {
+	return c.Get("v1/watchlist/events", params)
+}
+
 // doRequestCSV is like doRequest but keeps non-JSON bodies as {"csv": "..."}.
 func (c *Client) doRequestCSV(req *http.Request) map[string]any {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		panic(fmt.Sprintf("HTTP request failed: %s", c.redactError(err)))
+		panic(fmt.Sprintf("HTTP request failed: %s", describeError(err)))
 	}
 	defer resp.Body.Close()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		panic(fmt.Sprintf("Failed to read response body: %v", err))
+		panic(fmt.Sprintf("Failed to read response body: %s", describeError(err)))
 	}
 	if len(bodyBytes) == 0 {
 		return map[string]any{}
