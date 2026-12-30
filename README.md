@@ -639,7 +639,9 @@ scoreResults := client.CollateralScoreBatchStatus(map[string]string{"batch_id": 
 
 `POST /v1/watchlist/register`
 
-VIN Watchlist requires credit billing. Store the `webhook_secret` returned for each VIN. You need it to verify webhooks.
+> **Note:** VIN Watchlist endpoints work only when VIN Watchlist is available (otherwise they return 404), and your account must be on credit billing (otherwise 403).
+
+Store the `webhook_secret` returned for each VIN. You need it to verify webhooks.
 
 **Required:**
 
