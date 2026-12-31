@@ -152,7 +152,7 @@ marketvalueDetailed := client.MarketValue(map[string]string{"vin": "WBAFR7C57CC8
 
 This is the legacy v1 endpoint (`GET /marketvalue`). It still works for existing integrations. For new code, use `MarketValue` (v2), which also supports `state`, `mileage` and `condition`.
 
-> **Version note:** This method needs the next release after v1.5.1. Code that calls it does not compile with v1.5.1 and earlier.
+> **Note:** This method is not in every release. In a release without it, code that calls it does not compile. To upgrade to the newest release, run `go get -u github.com/carsxe/carsxe-go-package`. If it is still missing, it is not published yet.
 
 **Required:**
 
@@ -451,7 +451,7 @@ variants := client.YmmOptions(map[string]string{"year": "2026", "make": "Toyota"
 
 ---
 
-> **Version note:** The 14 methods below, from `RecallsCampaigns` to `WatchlistEvents`, need the next release after v1.5.1. Code that calls them does not compile with v1.5.1 and earlier.
+> **Note:** The 14 methods below, from `RecallsCampaigns` to `WatchlistEvents`, are not in every release. In a release without them, code that calls them does not compile. To upgrade to the newest release, run `go get -u github.com/carsxe/carsxe-go-package`. If they are still missing, they are not published yet.
 >
 > GET methods take a `map[string]string`, so pass numbers as strings. POST and DELETE methods take a JSON body, so use real numbers and slices there. The client does not check required fields; the API returns an error for a missing one.
 
